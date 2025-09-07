@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8179129753758760" crossorigin="anonymous"></script>
+  <title>Bullet Pass – 수족관 배경 (상어 충돌 + 재시작 버튼 + 새우)</title>
+  <style>
+    :root{ --bg:#046c9a;--ink:#e5f4ff;--muted:#a7c4d7;--accent:#508cff; }
+    *{box-sizing:border-box}
+    body{
+      margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;
+      background:var(--bg);
+      font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Pretendard,Malgun Gothic,sans-serif;
+      color:var(--ink)
+    }
+    .wrap{width:min(96vw, 920px);} 
+    .card{
+      background:#00334d;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.4);
+      padding:12px;position:relative
+    }
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:8px;flex-wrap:wrap}
+    h1{margin:0;font-size:20px;color:var(--ink)}
+    .pills{display:flex;gap:8px;flex-wrap:wrap}
+    .pill{background:rgba(255,255,255,.1);border-radius:999px;padding:6px 10px;font-size:14px;color:var(--muted)}
+    canvas{
+      display:block;width:100%;height:auto;border:4px solid #0a2c40;border-radius:8px;
+      background:linear-gradient(#0499c9,#6ec6e5)
+    }
+    #restartBtn{
+      position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+      padding:12px 20px;font-size:18px;font-weight:700;background:var(--accent);color:#fff;
+      border:none;border-radius:10px;cursor:pointer;display:none;z-index:10
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <header>
+        <h1>🐟 Bullet Pass – 수족관 배경 (상어 충돌 + 새우 보너스)</h1>
+        <div class="pills">
+          <span class="pill">Space/Tab/클릭: 점프 (연속 최대 3회)</span>
+          <span class="pill">R: 재시작</span>
+          <span class="pill">P: 일시정지</span>
+        </div>
+      </header>
+      <canvas id="game" width="840" height="720"></canvas>
+      <button id="restartBtn">재시작</button>
+    </div>
+  </div>
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const WIDTH = 840, HEIGHT = 720;
+
+  const GRAVITY = 520;
+  const BASE_JUMP = -320;
+  const CHAIN_JUMP = -260;
+  const CHAIN_WINDOW_MS = 280;
+  const MAX_CHAIN = 3;
+  const FISH_R = 18, FISH_X = 110;
+
+  const restartBtn = document.getElementById('restartBtn');
+  const rand = (a,b) => Math.random()*(b-a)+a;
+
+  let score = 0; // 점수 추가
+
+  class PlayerFish{
+    constructor(){
+      this.x = FISH_X;
+      this.y = HEIGHT/2;
+      this.vy = 0;
+      this.r  = FISH_R;
+      this.dead = false;
+      this.lastJumpAt = 0;
+      this.chain = 0;
+    }
+    jump(){
+      if(this.dead) return;
+      const now = performance.now();
+      if(now - this.lastJumpAt <= CHAIN_WINDOW_MS && this.chain < MAX_CHAIN - 1){
+        this.vy = CHAIN_JUMP;
+        this.chain++;
+        spawnBurst(this.x, this.y, 10);
+      }else{
+        this.vy = BASE_JUMP;
+        this.chain = 0;
+        spawnBurst(this.x, this.y, 16);
+      }
+      this.lastJumpAt = now;
+    }
+    update(dt){
+      this.vy += GRAVITY * dt;
+      this.y  += this.vy * dt;
+    }
+    draw(){
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.fillStyle = '#ff884d';
+      ctx.beginPath(); ctx.ellipse(0,0, this.r*1.5, this.r, 0, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#ff6600';
+      ctx.beginPath(); ctx.moveTo(-this.r*1.5,0); ctx.lineTo(-this.r*2.1,-this.r*0.8); ctx.lineTo(-this.r*2.1,this.r*0.8); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'white'; ctx.beginPath(); ctx.arc(this.r*0.6,-this.r*0.3,4,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle = 'black'; ctx.beginPath(); ctx.arc(this.r*0.6,-this.r*0.3,2,0,Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  class Shark{
+    constructor(x,y,vx){ this.x=x; this.y=y; this.vx=vx; this.w=80; this.h=40; }
+    update(dt){ this.x += this.vx * dt; }
+    draw(){
+      ctx.save(); ctx.translate(this.x,this.y);
+      ctx.fillStyle = 'yellow';
+      ctx.beginPath(); ctx.ellipse(0,0,this.w/2,this.h/2,0,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-this.w/2,0); ctx.lineTo(-this.w/2-20,-15); ctx.lineTo(-this.w/2-20,15); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-10,-this.h/2); ctx.lineTo(10,-this.h/2-20); ctx.lineTo(20,-this.h/2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle='white'; ctx.beginPath(); ctx.arc(this.w/4,-8,6,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='black'; ctx.beginPath(); ctx.arc(this.w/4,-8,3,0,Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
+    checkCollision(player){
+      const dx = Math.abs(player.x - this.x);
+      const dy = Math.abs(player.y - this.y);
+      return (dx < this.w/2 + player.r && dy < this.h/2 + player.r);
+    }
+  }
+
+  class Shrimp{
+    constructor(x,y){ this.x=x; this.y=y; this.r=10; this.vx=-100; this.collected=false; }
+    update(dt){ this.x += this.vx * dt; }
+    draw(){
+      ctx.save(); ctx.translate(this.x,this.y);
+      ctx.fillStyle='pink';
+      ctx.beginPath(); ctx.ellipse(0,0,this.r*1.2,this.r*0.6,0,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-this.r*1.2,0); ctx.lineTo(-this.r*1.8,-4); ctx.lineTo(-this.r*1.8,4); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    check(player){
+      const dx = player.x - this.x, dy = player.y - this.y;
+      const rr = (player.r + this.r) * (player.r + this.r);
+      return dx*dx + dy*dy <= rr;
+    }
+  }
+
+  const bursts = [];
+  function spawnBurst(x,y,n){
+    for(let i=0;i<n;i++){
+      bursts.push({
+        x, y,
+        vx: rand(-70, 70),
+        vy: rand(30, 120),
+        r:  rand(1.5, 3.5),
+        a:  0.9,
+        life: rand(0.5, 0.9)
+      });
+    }
+  }
+  function updateBursts(dt){
+    for(const p of bursts){
+      p.x += p.vx * dt;
+      p.y += -p.vy * dt;
+      p.a -= dt / p.life;
+    }
+    for(let i=bursts.length-1;i>=0;i--){ if(bursts[i].a <= 0) bursts.splice(i,1); }
+  }
+  function drawBursts(){
+    for(const p of bursts){
+      ctx.globalAlpha = Math.max(0, p.a);
+      ctx.fillStyle = '#e6f7ff';
+      ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  let bubbles = Array.from({length:30},() => ({
+    x: Math.random()*WIDTH,
+    y: Math.random()*HEIGHT,
+    r: 2 + Math.random()*4,
+    v: 20 + Math.random()*40
+  }));
+  let plants = [ {x:80,h:140}, {x:140,h:180}, {x:WIDTH-120,h:160} ];
+  let fishes = Array.from({length:6}, () => ({
+    x: rand(0,WIDTH), y: rand(60,HEIGHT-100), vx: rand(-40,-20), size: rand(14,22)
+  }));
+  let shrimps = [];
+
+  function updateBubbles(dt){
+    for(const b of bubbles){
+      b.y -= b.v * dt;
+      if(b.y < -10){
+        b.y = HEIGHT + Math.random()*60;
+        b.x = Math.random()*WIDTH;
+      }
+    }
+  }
+  function drawBubbles(){
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    for(const b of bubbles){ ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI*2); ctx.fill(); }
+  }
+  function drawPlants(){
+    ctx.strokeStyle = '#29e68c'; ctx.lineWidth = 5;
+    for(const p of plants){
+      ctx.beginPath();
+      ctx.moveTo(p.x, HEIGHT);
+      ctx.quadraticCurveTo(p.x-20, HEIGHT - p.h*0.5, p.x, HEIGHT - p.h);
+      ctx.stroke();
+    }
+  }
+  function drawFish(f){
+    ctx.save(); ctx.translate(f.x,f.y);
+    ctx.fillStyle = '#33bbff';
+    ctx.beginPath(); ctx.ellipse(0,0, f.size*1.4, f.size, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(f.size*0.5,-4,3,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+  function updateFish(dt){
+    for(const f of fishes){
+      f.x += f.vx * dt;
+      if(f.x < -50){
+        f.x = WIDTH + 50;
+        f.y = rand(60, HEIGHT-100);
+      }
+    }
+  }
+
+  let fish = new PlayerFish();
+  let sharks = [];
+  let paused = false, gameOver = false;
+  let last = performance.now();
+
+  function onKey(e){
+    if(e.repeat) return;
+    if(e.code==='Space' || e.code==='Tab'){ fish.jump(); e.preventDefault(); }
+    else if(e.key==='p' || e.key==='P'){ paused = !paused; }
+    else if(e.key==='r' || e.key==='R'){ reset(); }
+  }
+  window.addEventListener('keydown', onKey);
+  canvas.addEventListener('pointerdown', () => fish.jump());
+
+  function reset(){
+    fish = new PlayerFish();
+    sharks = [];
+    shrimps = [];
+    score = 0; // 점수 초기화
+    paused = false; gameOver = false;
+    restartBtn.style.display = 'none';
+  }
+
+  function drawHUD(){
+    ctx.fillStyle = '#e5f4ff';
+    ctx.font = '18px ui-sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`연속점프: ${fish.chain+1}/${MAX_CHAIN}`, 14, 24);
+    ctx.fillText(`점수: ${score}`, 14, 48); // 점수 표시
+
+    if(gameOver){
+      ctx.fillStyle = '#ff4444';
+      ctx.textAlign = 'center';
+      ctx.fillText('GAME OVER', WIDTH/2, HEIGHT/2);
+      restartBtn.style.display = 'block';
+    }
+  }
+
+  restartBtn.addEventListener('click', reset);
+
+  function frame(now){
+    const dt = Math.min(0.033, (now - last)/1000);
+    last = now;
+
+    if(!paused && !gameOver){
+      fish.update(dt);
+      updateBubbles(dt);
+      updateFish(dt);
+      updateBursts(dt);
+
+      if(Math.random() < 0.01 && sharks.length < 5){
+        sharks.push(new Shark(WIDTH+60, rand(80, HEIGHT-80), rand(-180, -140)));
+      }
+      if(Math.random() < 0.005){
+        shrimps.push(new Shrimp(WIDTH+30, rand(100, HEIGHT-100)));
+      }
+
+      for(const s of sharks){
+        s.update(dt);
+        if(s.checkCollision(fish)){
+          gameOver = true;
+        }
+      }
+      for(const sh of shrimps){
+        sh.update(dt);
+        if(!sh.collected && sh.check(fish)){
+          sh.collected = true;
+          shrimps = shrimps.filter(s => !s.collected);
+          spawnBurst(fish.x, fish.y, 20);
+          score += 10; // 새우 먹을 때 점수 추가
+        }
+      }
+
+      sharks  = sharks.filter(s  => s.x > -200);
+      shrimps = shrimps.filter(sh => sh.x >  -40 && !sh.collected);
+
+      if(fish.y + fish.r >= HEIGHT){
+        gameOver = true;
+      }
+      if(fish.y - fish.r <= 0){
+        gameOver = true;
+      }
+    }
+
+    ctx.clearRect(0,0,WIDTH,HEIGHT);
+    ctx.fillStyle = '#0499c9';
+    ctx.fillRect(0,0,WIDTH,HEIGHT);
+
+    drawBubbles();
+    drawPlants();
+    for(const f of fishes) drawFish(f);
+
+    drawBursts();
+
+    fish.draw();
+    for(const s of sharks)  s.draw();
+    for(const sh of shrimps) sh.draw();
+
+    drawHUD();
+
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
